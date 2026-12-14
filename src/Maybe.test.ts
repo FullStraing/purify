@@ -127,6 +127,9 @@ describe('Maybe', () => {
     expect(Just(5).equals(Nothing)).toEqual(false)
     expect(Nothing.equals(Just(5 as never))).toEqual(false)
     expect(Nothing.equals(Nothing)).toEqual(true)
+    expect(Just(undefined).equals(Nothing)).toEqual(false)
+    expect(Nothing.equals(Just(undefined))).toEqual(false)
+    expect(Just(undefined).equals(Just(undefined))).toEqual(true)
 
     expect(Just(5)['fantasy-land/equals'](Just(5))).toEqual(true)
   })
