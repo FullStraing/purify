@@ -281,7 +281,12 @@ export const unknown = Codec.custom<unknown>({
 export const enumeration = <T extends Record<string, string | number>>(
   e: T
 ): Codec<T[keyof T]> => {
-  const enumValues = Object.values(e)
+  // Filter out the reverse mapping of numeric enums (member names)
+  const enumValues = Object.values(e).filter(
+    (value) =>
+      typeof value !== 'string' ||
+      typeof (e as Record<string, string | number>)[value] !== 'number'
+  )
 
   return Codec.custom({
     decode: (input) => {
@@ -658,7 +663,7 @@ export type DecodeError =
   | { type: 'custom'; message: string }
 
 const oneofRegex = /^(One of the following problems occured:)\s/
-const oneOfCounterRegex = /\(\d\)\s/
+const oneOfCounterRegex = /\(\d+\)\s/
 const oneOfSeparatorRegex = /\, (?=\()/g
 const failureRegex = /^(Expected ).+(, but received )/
 const failureReceivedSeparator = ' with value'
@@ -701,6 +706,68 @@ const receivedTypesWithoutValue: ReceivedType[] = [
   'bigint'
 ]
 
+const oneOfPrefix = 'One of the following problems occured:'
+
+const isCompleteErrorMessage = (error: string): boolean => {
+  const oneOfIndex = error.indexOf(oneOfPrefix)
+
+  if (oneOfIndex === 0) {
+    return (
+      parseOneOfItems(error.slice(oneOfPrefix.length).trimStart(), 0) !== null
+    )
+  }
+
+  if (oneOfIndex > 0) {
+    // Only wrapper messages (property/index/date) may contain a nested
+    // oneOf message; anything else is a truncated oneOf item.
+    return (
+      error.startsWith('Problem with') &&
+      isCompleteErrorMessage(error.slice(oneOfIndex))
+    )
+  }
+
+  return true
+}
+
+const parseOneOfItems = (
+  remainder: string,
+  index: number
+): DecodeError[] | null => {
+  const counter = `(${index}) `
+
+  if (!remainder.startsWith(counter)) {
+    return null
+  }
+
+  const rest = remainder.slice(counter.length)
+  const separator = `, (${index + 1}) `
+  const positions: number[] = []
+  let position = rest.indexOf(separator)
+
+  while (position !== -1) {
+    positions.push(position)
+    position = rest.indexOf(separator, position + 1)
+  }
+
+  // Try later separators first: separators inside a nested oneOf appear
+  // before the separator that ends the current item.
+  for (const pos of positions.reverse()) {
+    const item = rest.slice(0, pos)
+
+    if (!isCompleteErrorMessage(item)) {
+      continue
+    }
+
+    const following = parseOneOfItems(rest.slice(pos + 2), index + 1)
+
+    if (following) {
+      return [parseError(item), ...following]
+    }
+  }
+
+  return isCompleteErrorMessage(rest) ? [parseError(rest)] : null
+}
+
 /** Turns a string error message produced by a built-in purify codec into a meta object */
 export const parseError = (error: string): DecodeError => {
   const oneOfCheck = error.match(oneofRegex)
@@ -708,12 +775,17 @@ export const parseError = (error: string): DecodeError => {
   // One of the following problems occured: (0) *, (1) *
   if (oneOfCheck) {
     const remainer = error.replace(oneOfCheck[0]!, '')
+    const errors = parseOneOfItems(remainer, 0)
 
     return {
       type: 'oneOf',
-      errors: remainer
-        .split(oneOfSeparatorRegex)
-        .map((x) => parseError(x.replace(x.match(oneOfCounterRegex)![0]!, '')))
+      errors:
+        errors ??
+        remainer
+          .split(oneOfSeparatorRegex)
+          .map((x) =>
+            parseError(x.replace(x.match(oneOfCounterRegex)?.[0] ?? '', ''))
+          )
     }
   }
 
