@@ -1065,6 +1065,7 @@ describe('parseError', () => {
         ]
       })
     })
+
     it('should handle 11 or more alternatives', () => {
       const message = `One of the following problems occured: ${Array.from(
         { length: 11 },
@@ -1084,6 +1085,7 @@ describe('parseError', () => {
         })
       }
     })
+
     it('should keep nested oneOf errors nested', () => {
       expect(
         parseError(
