@@ -228,7 +228,7 @@ class Just<T> implements Maybe<T> {
   }
 
   equals(other: Maybe<T>): boolean {
-    return this.extract() === other.extract()
+    return other.isJust() && this.extract() === other.extract()
   }
 
   map<U>(f: (value: T) => U): Maybe<U> {
@@ -367,7 +367,7 @@ class Nothing implements Maybe<never> {
   }
 
   equals<T>(other: Maybe<T>): boolean {
-    return this.extract() === other.extract()
+    return other.isNothing()
   }
 
   map<U>(_: (value: never) => U): Maybe<U> {
