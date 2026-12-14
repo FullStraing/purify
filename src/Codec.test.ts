@@ -669,6 +669,12 @@ describe('Codec', () => {
     test('decode', () => {
       expect(enumeration(Test).decode('Test1')).toEqual(Right(Test.Test1))
       expect(enumeration(NumTest).decode(0)).toEqual(Right(NumTest.NumTest1))
+      expect(enumeration(NumTest).decode('NumTest1')).toEqual(
+        Left(
+          'Expected an enum member, but received a string with value "NumTest1"'
+        )
+      )
+      expect(enumeration(NumTest).schema()).toEqual({ enum: [0, 1] })
 
       expect(enumeration(Test).decode(0)).toEqual(
         Left('Expected an enum member, but received a number with value 0')
@@ -1055,6 +1061,59 @@ describe('parseError', () => {
             expectedType: 'boolean',
             receivedType: 'number',
             receivedValue: 0
+          }
+        ]
+      })
+    })
+    it('should handle 11 or more alternatives', () => {
+      const message = `One of the following problems occured: ${Array.from(
+        { length: 11 },
+        (_, i) =>
+          `(${i}) Expected "v${i}", but received a string with value "zz"`
+      ).join(', ')}`
+
+      const result = parseError(message)
+
+      expect(result.type).toEqual('oneOf')
+      if (result.type === 'oneOf') {
+        expect(result.errors).toHaveLength(11)
+        expect(result.errors[10]).toEqual({
+          type: 'failure',
+          receivedType: 'string',
+          receivedValue: 'zz'
+        })
+      }
+    })
+    it('should keep nested oneOf errors nested', () => {
+      expect(
+        parseError(
+          'One of the following problems occured: (0) One of the following problems occured: (0) Expected a string, but received a boolean, (1) Expected a null, but received a boolean, (1) Expected a number, but received a boolean'
+        )
+      ).toEqual({
+        type: 'oneOf',
+        errors: [
+          {
+            type: 'oneOf',
+            errors: [
+              {
+                type: 'failure',
+                expectedType: 'string',
+                receivedType: 'boolean',
+                receivedValue: undefined
+              },
+              {
+                type: 'failure',
+                expectedType: 'null',
+                receivedType: 'boolean',
+                receivedValue: undefined
+              }
+            ]
+          },
+          {
+            type: 'failure',
+            expectedType: 'number',
+            receivedType: 'boolean',
+            receivedValue: undefined
           }
         ]
       })
